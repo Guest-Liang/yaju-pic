@@ -23,6 +23,7 @@ const config = ref<SiteConfig | null>(null)
 const configStatus = ref("正在读取归档信息…")
 const startDate = ref("")
 const endDate = ref("")
+const platform = ref("")
 const selectedTags = ref<string[]>([])
 const landscape = ref(false)
 const portrait = ref(false)
@@ -106,6 +107,9 @@ function buildQuery(): PictureQuery {
   }
   if (endDate.value) {
     query.endDate = endDate.value
+  }
+  if (platform.value) {
+    query.platform = platform.value
   }
   if (selectedTags.value.length) {
     query.tag = selectedTags.value.join(",")
@@ -203,6 +207,7 @@ function clearQuery(): void {
   failedOffset.value = null
   startDate.value = ""
   endDate.value = ""
+  platform.value = ""
   selectedTags.value = []
   landscape.value = false
   portrait.value = false
@@ -236,7 +241,7 @@ onBeforeUnmount(() => {
           <p class="kicker">PUBLIC IMAGE INDEX / 公开图片索引</p>
           <h1>鸦居老师<wbr />图片查询</h1>
           <p class="intro-copy">
-            按日期、关键词与画面方向组合筛选。关键词可以从建议中选择，也可以直接输入。
+            按日期、发布平台、关键词与画面方向组合筛选。关键词可以从建议中选择，也可以直接输入。
           </p>
         </div>
         <div class="archive-range">
@@ -284,6 +289,24 @@ onBeforeUnmount(() => {
             <p v-if="dateError" class="field-help status-error" role="alert">
               {{ dateError }}
             </p>
+          </fieldset>
+
+          <fieldset class="filter-section">
+            <legend id="platform-label">发布平台</legend>
+            <select
+              v-model="platform"
+              class="control"
+              aria-labelledby="platform-label"
+            >
+              <option value="">全部平台</option>
+              <option
+                v-for="name in config?.platforms"
+                :key="name"
+                :value="name"
+              >
+                {{ name }}
+              </option>
+            </select>
           </fieldset>
 
           <fieldset class="filter-section">

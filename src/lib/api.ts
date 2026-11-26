@@ -32,6 +32,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
   const record = requireRecord(payload, "站点配置格式错误")
   return {
     range: parseDateRange(record.range),
+    platforms: stringArray(record.platforms),
     tags: stringArray(record.tags),
     upload: parseUploadLimits(record.upload),
   }

@@ -2,6 +2,7 @@ import { hasUploadAccess } from "./access"
 import {
   countPictureRecords,
   getPictureDateRange,
+  getPictureIdsByPlatform,
   insertPicture,
   listPictureRecords,
   QUERY_PAGE_SIZE,
@@ -40,11 +41,17 @@ export async function handleRequest(
   const { pathname } = url
 
   if (request.method === "GET" && pathname === "/api/site-config") {
-    const range = await getPictureDateRange(env)
+    const [range, idsByPlatform] = await Promise.all([
+      getPictureDateRange(env),
+      getPictureIdsByPlatform(env),
+    ])
     const tags = getTagSuggestions()
     return jsonResponse({
       ok: true,
       range,
+      platforms: [...idsByPlatform.keys()].sort((a, b) =>
+        a.localeCompare(b, "zh-CN"),
+      ),
       tags,
       upload: {
         maxFiles: MAX_UPLOAD_COUNT,
@@ -78,6 +85,7 @@ export async function handleRequest(
       startDate: stringValue(body.startDate),
       endDate: stringValue(body.endDate),
       rawTag: stringValue(body.tag),
+      platform: stringValue(body.platform).trim(),
       rawOrientation: stringValue(body.orientation),
       offset,
     })

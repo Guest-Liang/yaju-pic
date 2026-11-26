@@ -32,6 +32,7 @@ export interface UploadLimits {
 
 export interface SiteConfig {
   range: PictureDateRange
+  platforms: string[]
   tags: string[]
   upload: UploadLimits
 }
@@ -40,6 +41,7 @@ export interface PictureQuery {
   startDate?: string
   endDate?: string
   tag?: string
+  platform?: string
   orientation?: "landscape" | "portrait"
 }
 

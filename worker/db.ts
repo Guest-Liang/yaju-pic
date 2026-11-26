@@ -5,6 +5,7 @@ import {
   QUERY_PAGE_SIZE,
   validateDateRange,
 } from "../shared/query"
+import { ALLOWED_EXTENSIONS } from "./image-meta"
 import type {
   PictureDateRange,
   PictureInsert,
@@ -62,26 +63,45 @@ export async function getPictureDateRange(env: Env): Promise<PictureDateRange> {
   )
 }
 
+export async function getPictureIdsByPlatform(
+  env: Env,
+): Promise<Map<string, number[]>> {
+  const { results } = await env.yaju_pic_db
+    .prepare(`SELECT id, name FROM ${PICTURES_TABLE}`)
+    .all<Pick<PictureRecord, "id" | "name">>()
+  const idsByPlatform = new Map<string, number[]>()
+  for (const { id, name } of results) {
+    const dot = name.lastIndexOf(".")
+    if (!ALLOWED_EXTENSIONS.has(name.slice(dot + 1).toLowerCase())) continue
+    // Uploads with a conflicting R2 key get a -YYYYMMDD-xxxxxx suffix.
+    const stem = name.slice(0, dot).replace(/-\d{8}-[0-9a-f]{6}$/iu, "")
+    const platform = /^\d{4}-\d{2}-\d{2}_.+_([^_]+)$/u.exec(stem)?.[1]?.trim()
+    if (!platform) continue
+    const ids = idsByPlatform.get(platform)
+    if (ids) ids.push(id)
+    else idsByPlatform.set(platform, [id])
+  }
+  return idsByPlatform
+}
+
 export async function queryPictures(
   env: Env,
   {
     startDate,
     endDate,
     rawTag,
+    platform,
     rawOrientation,
     offset,
   }: {
     startDate: string
     endDate: string
     rawTag: string
+    platform: string
     rawOrientation: string
     offset: number
   },
 ): Promise<QueryResult> {
-  if (!startDate && !endDate && !rawTag && !rawOrientation) {
-    return { error: "请指定查询内容", status: 400 }
-  }
-
   const dateError = validateDateRange(startDate, endDate)
   if (dateError) return { error: dateError, status: 400 }
 
@@ -131,6 +151,14 @@ export async function queryPictures(
   if (orientations.length === 1) {
     conditions.push("landscape = ?")
     params.push(orientations[0] === "landscape" ? 1 : 0)
+  }
+
+  if (platform) {
+    const ids = (await getPictureIdsByPlatform(env)).get(platform)
+    if (!ids) return { results: [], total: 0, done: true }
+    // Bind the matching IDs as one parameter, including for large platforms.
+    conditions.push("id IN (SELECT value FROM json_each(?))")
+    params.push(JSON.stringify(ids))
   }
 
   if (!conditions.length) {
