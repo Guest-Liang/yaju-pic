@@ -24,6 +24,7 @@
     "worker/**/*.ts",
     "shared/**/*.json",
     "shared/**/*.ts",
-    "worker-configuration.d.ts"
+    "cloudflare.config.ts",
+    ".cloudflare/types/index.d.ts"
   ]
 }

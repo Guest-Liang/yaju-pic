@@ -16,7 +16,7 @@ src/                    Vue 前端
 worker/                 Cloudflare Worker API 与 Access JWT 校验
 shared/tags.json        人工维护的关键词建议
 migrations/             D1 迁移
-wrangler.jsonc          Worker、域名、Access、D1、R2 与静态资源配置
+cloudflare.config.ts    Worker、域名、Access、D1、R2 与静态资源配置
 vite.config.ts          Vue + Cloudflare Vite 构建配置
 ```
 
@@ -34,7 +34,7 @@ vite.config.ts          Vue + Cloudflare Vite 构建配置
 
 项目通过 `.npmrc` 的 `engine-strict=true` 在安装依赖时检查 Node.js 和 npm 版本，拒绝不符合上述范围的工具链。
 
-Worker 的 `compatibility_date` 在 `wrangler.jsonc` 中设为 `2026-10-06`。它控制 Cloudflare 运行时的兼容行为，与构建时使用的 Node.js 版本分别配置。
+Worker 的 `compatibilityDate` 在 `cloudflare.config.ts` 中设为 `2026-10-06`。它控制 Cloudflare 运行时的兼容行为，与构建时使用的 Node.js 版本分别配置。
 
 Workers Builds 支持从 `packageManager` 选择 npm 版本。下方的构建和部署命令也会通过 `npx` 显式使用该版本。
 
@@ -69,4 +69,4 @@ npx --yes "$(node -p "require('./package.json').packageManager")" run deploy
 | 安装、检查和构建步骤 | `package.json` → `scripts.ci:build` 及其调用的脚本 |
 | 部署命令或参数 | `package.json` → `scripts.deploy` |
 | 应用依赖 | `package.json` 和 `package-lock.json` |
-| Worker、域名及 D1/R2 绑定 | `wrangler.jsonc` |
+| Worker、域名及 D1/R2 绑定 | `cloudflare.config.ts` |

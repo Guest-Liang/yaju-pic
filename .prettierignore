@@ -1,4 +1,4 @@
-worker-configuration.d.ts
+.cloudflare/
 dist/
 node_modules/
 .wrangler/
