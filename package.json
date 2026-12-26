@@ -15,7 +15,7 @@
     "deploy": "cf deploy --prebuilt",
     "preview": "vite preview",
     "typecheck": "npm run typecheck:vue && npm run typecheck:native",
-    "typecheck:vue": "vue-tsc -p tsconfig.app.json --noEmit",
+    "typecheck:vue": "tsc --runExternalCode -p tsconfig.app.json",
     "typecheck:native": "tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
     "format": "prettier --write \"src/**/*.{ts,vue}\" \"worker/**/*.ts\" \"shared/**/*.ts\" \"vite.config.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,vue}\" \"worker/**/*.ts\" \"shared/**/*.ts\" \"vite.config.ts\"",
@@ -23,21 +23,20 @@
   },
   "dependencies": {
     "jose": "6.3.1",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.3",
-    "@cloudflare/workers-types": "^5.20261210.1",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/node": "^26.6.12",
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitejs/plugin-vue": "^6.1.1",
-    "cf": "1.1.0",
-    "prettier": "^3.10.2",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.2",
-    "vue-tsc": "^3.4.1"
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/content-mapper": "4.0.0-alpha.19",
+    "cf": "1.4.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   },
   "allowScripts": {
-    "workerd@1.20261208.1": true
+    "workerd@1.20261217.1": true
   }
 }

@@ -25,6 +25,11 @@
     "skipLibCheck": true,
     "noEmit": true
   },
+  "contentMappers": [
+    {
+      "package": "@vue/content-mapper"
+    }
+  ],
   "include": [
     "src/**/*.ts",
     "src/**/*.vue",
