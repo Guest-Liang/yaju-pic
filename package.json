@@ -14,9 +14,7 @@
     "ci:build": "npm ci --progress=false && npm run format:check && npm run build",
     "deploy": "cf deploy --prebuilt",
     "preview": "vite preview",
-    "typecheck": "npm run typecheck:vue && npm run typecheck:native",
-    "typecheck:vue": "tsc --runExternalCode -p tsconfig.app.json",
-    "typecheck:native": "tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -b --runExternalCode",
     "format": "prettier --write \"src/**/*.{ts,vue}\" \"worker/**/*.ts\" \"shared/**/*.ts\" \"vite.config.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,vue}\" \"worker/**/*.ts\" \"shared/**/*.ts\" \"vite.config.ts\"",
     "cf:types": "cf workers types"
