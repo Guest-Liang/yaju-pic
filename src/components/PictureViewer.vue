@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
+import { MAX_TAG_LENGTH } from "../../shared/query"
 import { queryPictures } from "../lib/api"
 import { formatBytes } from "../lib/format"
 import type { PicturePage, PictureQuery } from "../types"
@@ -9,13 +10,31 @@ const props = defineProps<{
   startIndex: number
   query: PictureQuery
 }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [character?: string] }>()
 
 const dialog = ref<HTMLDialogElement>()
 const image = ref<HTMLImageElement>()
 const page = shallowRef(props.initialPage)
 const index = ref(props.startIndex)
 const picture = computed(() => page.value.items[index.value]!)
+const characters = computed(() => {
+  // 例如 2026-07-22_星&铃_米游社.png，括号内是作品备注。
+  const names = /^\d{4}-\d{2}-\d{2}_(.+)_[^_]+\.[^.]+$/u.exec(
+    picture.value.name,
+  )?.[1]
+  if (!names) return []
+  const tags = names
+    .split(/[&_]/u)
+    .map((name) => name.replace(/[（(][^）)]*[）)]/gu, "").trim())
+    .filter(
+      (name) =>
+        name &&
+        name !== "bjn" &&
+        name !== "unknown" &&
+        [...name].length <= MAX_TAG_LENGTH,
+    )
+  return [...new Set(tags)]
+})
 const position = computed(() => page.value.offset + index.value)
 const controller = new AbortController()
 const changingPage = ref(false)
@@ -26,10 +45,15 @@ const x = ref(0)
 const y = ref(0)
 
 onMounted(() => {
+  history.pushState({ picturePreview: true }, "")
   dialog.value?.showModal()
+  window.addEventListener("popstate", () => dialog.value?.close(), {
+    signal: controller.signal,
+  })
   window.addEventListener(
     "keydown",
     (event) => {
+      if (event.altKey || event.metaKey) return
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault()
         void move(event.key === "ArrowLeft" ? -1 : 1)
@@ -39,6 +63,11 @@ onMounted(() => {
   )
 })
 onBeforeUnmount(() => controller.abort())
+
+function onClose() {
+  if (history.state?.picturePreview) history.back()
+  emit("close", dialog.value?.returnValue)
+}
 
 async function move(step: number) {
   const target = position.value + step
@@ -152,7 +181,7 @@ async function copyLink() {
     ref="dialog"
     class="picture-viewer"
     aria-label="大图预览"
-    @close="$emit('close')"
+    @close="onClose"
   >
     <div class="viewer-header">
       <span class="viewer-count" aria-live="polite"
@@ -175,6 +204,23 @@ async function copyLink() {
           <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       </button>
+      <div
+        v-if="characters.length"
+        class="viewer-characters"
+        role="group"
+        aria-label="同角色图片"
+      >
+        <span>看同角色</span>
+        <button
+          v-for="character in characters"
+          :key="character"
+          type="button"
+          :aria-label="`查看同角色图片：${character}`"
+          @click="dialog?.close(character)"
+        >
+          {{ character }}
+        </button>
+      </div>
     </div>
     <div
       class="viewer-stage"

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue"
 import {
   MAX_QUERY_TAGS,
+  MAX_TAG_LENGTH,
   parseQueryTags,
   QUERY_PAGE_SIZE,
   RANDOM_PICTURE_COUNT,
@@ -27,13 +28,26 @@ const startDate = ref("")
 const endDate = ref("")
 const platform = ref("")
 const selectedTags = ref<string[]>([])
+const tagDraft = ref("")
+const queryTags = computed(() => [
+  ...new Set([...selectedTags.value, ...parseQueryTags(tagDraft.value)]),
+])
+const tagError = computed(() => {
+  if (queryTags.value.length > MAX_QUERY_TAGS)
+    return `最多同时查询 ${MAX_QUERY_TAGS} 个关键词`
+  if (queryTags.value.some((tag) => [...tag].length > MAX_TAG_LENGTH))
+    return `单个关键词最多 ${MAX_TAG_LENGTH} 字`
+  return ""
+})
 const landscape = ref(false)
 const portrait = ref(false)
 const page = ref<PicturePage | null>(null)
+const previousGroup = ref<PicturePage | null>(null)
 const results = computed(() => page.value?.items ?? [])
 const submittedQuery = ref<PictureQuery | null>(null)
 const randomMode = computed(() => submittedQuery.value?.random === true)
 const previewIndex = ref<number | null>(null)
+const filterPanel = ref<HTMLFormElement | null>(null)
 const resultsPanel = ref<HTMLElement | null>(null)
 const failedOffset = ref<number | null>(null)
 const hasSearched = ref(false)
@@ -72,6 +86,11 @@ const queryChanged = computed(
     JSON.stringify(buildQuery(randomMode.value)) !==
       JSON.stringify(submittedQuery.value),
 )
+const shuffleLabel = computed(() => {
+  if (!randomMode.value || queryChanged.value)
+    return `随机 ${RANDOM_PICTURE_COUNT} 张`
+  return failedOffset.value === null ? "换一组" : "重试"
+})
 
 const rangeText = computed(() => {
   const range = config.value?.range
@@ -116,8 +135,8 @@ function buildQuery(random: boolean): PictureQuery {
   if (platform.value) {
     query.platform = platform.value
   }
-  if (selectedTags.value.length) {
-    query.tag = selectedTags.value.join(",")
+  if (queryTags.value.length) {
+    query.tag = queryTags.value.join(",")
   }
   if (orientation.value) {
     query.orientation = orientation.value
@@ -131,29 +150,55 @@ function chooseRecent(days: 7 | 15 | 30): void {
   endDate.value = range.endDate
 }
 
+function confirmTags(): void {
+  if (tagError.value) return
+  selectedTags.value = queryTags.value
+  tagDraft.value = ""
+}
+
 async function submitQuery(random = false): Promise<void> {
-  const query = buildQuery(random)
-  const error =
-    dateError.value ||
-    (parseQueryTags(query.tag ?? "").length > MAX_QUERY_TAGS
-      ? `最多同时查询 ${MAX_QUERY_TAGS} 个关键词`
-      : null)
-  if (error) {
-    queryStatus.value = error
-    queryTone.value = "error"
+  if (dateError.value || tagError.value) {
+    filterPanel.value
+      ?.querySelector(".status-error")
+      ?.scrollIntoView({ block: "center" })
     return
   }
 
+  confirmTags()
+  const query = buildQuery(random)
   if (!Object.keys(query).length) {
     queryStatus.value = "请至少选择一项查询条件"
     queryTone.value = "error"
     return
   }
 
+  if (!random || !randomMode.value || queryChanged.value) {
+    previousGroup.value = null
+    page.value = null
+  }
   submittedQuery.value = query
-  page.value = null
   hasSearched.value = true
-  await loadPage(0)
+  await loadPage(0, !random || window.matchMedia("(max-width: 800px)").matches)
+}
+
+function showPage(
+  payload: PicturePage,
+  previous: PicturePage | null = null,
+): void {
+  previousGroup.value = previous
+  page.value = payload
+  failedOffset.value = null
+  if (payload.items.length) {
+    queryStatus.value = randomMode.value
+      ? `本组 ${payload.items.length} 张 · 点击放大`
+      : `第 ${pageNumber.value} / ${totalPages.value} 页 · 显示第 ${payload.offset + 1}–${payload.offset + payload.items.length} 张`
+    queryTone.value = "success"
+  } else {
+    queryStatus.value = payload.offset
+      ? "这一页没有更多图片"
+      : "没有符合条件的图片"
+    queryTone.value = "idle"
+  }
 }
 
 async function loadPage(offset: number, scroll = false): Promise<void> {
@@ -175,24 +220,7 @@ async function loadPage(offset: number, scroll = false): Promise<void> {
       controller.signal,
     )
     if (sequence !== querySequence) return
-    page.value = payload
-    if (payload.items.length) {
-      queryStatus.value = randomMode.value
-        ? `本组 ${payload.items.length} 张 · 点击放大`
-        : `第 ${pageNumber.value} / ${totalPages.value} 页 · 显示第 ${offset + 1}–${offset + payload.items.length} 张`
-      queryTone.value = "success"
-    } else {
-      queryStatus.value = offset ? "这一页没有更多图片" : "没有符合条件的图片"
-      queryTone.value = "idle"
-    }
-    if (scroll) {
-      await nextTick()
-      if (sequence === querySequence)
-        resultsPanel.value?.scrollIntoView({
-          block: "start",
-          behavior: "smooth",
-        })
-    }
+    showPage(payload, randomMode.value ? page.value : null)
   } catch (error) {
     if (sequence !== querySequence || controller.signal.aborted) return
     failedOffset.value = offset
@@ -202,6 +230,14 @@ async function loadPage(offset: number, scroll = false): Promise<void> {
     if (sequence === querySequence) {
       querying.value = false
       queryController = null
+      if (scroll) {
+        await nextTick()
+        resultsPanel.value?.focus({ preventScroll: true })
+        resultsPanel.value?.scrollIntoView({
+          block: "start",
+          behavior: "smooth",
+        })
+      }
     }
   }
 }
@@ -213,16 +249,27 @@ function clearQuery(): void {
   querying.value = false
   submittedQuery.value = null
   page.value = null
+  previousGroup.value = null
   failedOffset.value = null
   startDate.value = ""
   endDate.value = ""
   platform.value = ""
   selectedTags.value = []
+  tagDraft.value = ""
   landscape.value = false
   portrait.value = false
   hasSearched.value = false
   queryStatus.value = ""
   queryTone.value = "idle"
+}
+
+function closePreview(character?: string): void {
+  previewIndex.value = null
+  if (character) {
+    clearQuery()
+    selectedTags.value = [character]
+    void submitQuery()
+  }
 }
 
 onMounted(() => {
@@ -245,13 +292,47 @@ onBeforeUnmount(() => {
     </SiteHeader>
 
     <main>
-      <section class="archive-intro">
+      <section class="archive-intro search-intro">
         <div>
           <p class="kicker">PUBLIC IMAGE INDEX / 公开图片索引</p>
           <h1>鸦居老师<wbr />图片查询</h1>
           <p class="intro-copy">
-            按日期、发布平台、关键词与画面方向组合筛选。关键词可以从建议中选择，也可以直接输入。
+            按日期、平台、关键词和画面方向组合筛选。关键词可从建议中选择，也可直接输入。
           </p>
+          <div class="mobile-actions">
+            <button
+              type="button"
+              class="button"
+              :disabled="querying"
+              @click="submitQuery(true)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#shuffle-icon" />
+              </svg>
+              {{
+                querying && randomMode
+                  ? "抽取中…"
+                  : `随机 ${RANDOM_PICTURE_COUNT} 张`
+              }}
+            </button>
+            <button
+              type="button"
+              class="button button-secondary"
+              @click="
+                filterPanel?.scrollIntoView({
+                  block: 'start',
+                  behavior: 'smooth',
+                })
+              "
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+                <circle cx="8" cy="7" r="2.5" />
+                <circle cx="16" cy="17" r="2.5" />
+              </svg>
+              筛选查图
+            </button>
+          </div>
           <p class="field-help">
             本站使用 Cloudflare，部分地区访问时可能较慢。
           </p>
@@ -263,7 +344,11 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="workspace" aria-label="图片查询工具">
-        <form class="filter-panel" @submit.prevent="submitQuery()">
+        <form
+          ref="filterPanel"
+          class="filter-panel"
+          @submit.prevent="submitQuery()"
+        >
           <div class="panel-heading">
             <span class="panel-index">01</span>
             <div>
@@ -325,8 +410,13 @@ onBeforeUnmount(() => {
             <legend>关键词</legend>
             <TagPicker
               v-model="selectedTags"
+              v-model:draft="tagDraft"
               :suggestions="config?.tags ?? []"
+              @confirm="confirmTags"
             />
+            <p v-if="tagError" class="field-help status-error" role="alert">
+              {{ tagError }}
+            </p>
           </fieldset>
 
           <fieldset class="filter-section">
@@ -366,6 +456,7 @@ onBeforeUnmount(() => {
 
         <section
           ref="resultsPanel"
+          tabindex="-1"
           class="results-panel"
           :class="{ 'random-results': randomMode }"
           aria-labelledby="results-title"
@@ -378,7 +469,13 @@ onBeforeUnmount(() => {
                 <h2 id="results-title">
                   {{ randomMode ? "随机看图" : "查询结果" }}
                 </h2>
-                <p v-if="randomMode" role="status">{{ queryStatus }}</p>
+                <p
+                  v-if="randomMode"
+                  :class="{ 'status-error': queryTone === 'error' }"
+                  role="status"
+                >
+                  {{ queryStatus }}
+                </p>
                 <p v-else>
                   <span v-if="page"
                     >共 {{ page.total }} 张 · 共 {{ totalPages }} 页 · </span
@@ -386,33 +483,41 @@ onBeforeUnmount(() => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              class="button shuffle-button"
-              :disabled="querying"
-              @click="submitQuery(true)"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+            <div class="random-actions">
+              <button
+                v-if="randomMode && !queryChanged"
+                type="button"
+                class="button button-secondary shuffle-button"
+                :disabled="querying || !previousGroup?.items.length"
+                @click="previousGroup && showPage(previousGroup)"
               >
-                <path
-                  d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 5-3.4M14 9.4C15.5 7.4 17 6 19 6h2m-3-3 3 3-3 3"
-                />
-              </svg>
-              {{
-                randomMode && !queryChanged
-                  ? "换一组"
-                  : `随机 ${RANDOM_PICTURE_COUNT} 张`
-              }}
-            </button>
+                上一组
+              </button>
+              <button
+                type="button"
+                class="button shuffle-button"
+                :disabled="querying"
+                @click="submitQuery(true)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    id="shuffle-icon"
+                    d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 5-3.4M14 9.4C15.5 7.4 17 6 19 6h2m-3-3 3 3-3 3"
+                  />
+                </svg>
+                {{ shuffleLabel }}
+              </button>
+            </div>
           </div>
           <p
             v-if="!randomMode && queryStatus"
@@ -426,7 +531,7 @@ onBeforeUnmount(() => {
             筛选条件已更改，重新查询或随机抽取后生效。
           </p>
           <button
-            v-if="failedOffset !== null && !querying"
+            v-if="!randomMode && failedOffset !== null && !querying"
             class="button button-secondary query-retry"
             type="button"
             @click="loadPage(failedOffset)"
@@ -466,7 +571,7 @@ onBeforeUnmount(() => {
             :initial-page="page"
             :start-index="previewIndex"
             :query="submittedQuery"
-            @close="previewIndex = null"
+            @close="closePreview"
           />
           <nav
             v-if="!randomMode && page && (results.length || page.offset > 0)"

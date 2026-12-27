@@ -345,6 +345,10 @@ h1 {
   line-height: 1.8;
 }
 
+.mobile-actions {
+  display: none;
+}
+
 .archive-range {
   display: grid;
   gap: 10px;
@@ -753,6 +757,8 @@ h1 {
 
 .tag-token {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 34px;
   align-items: center;
   gap: 8px;
@@ -782,8 +788,8 @@ h1 {
   min-width: 0;
 }
 
-.tag-control {
-  padding-right: 34px;
+.selected-tags .text-button {
+  min-height: 34px;
 }
 
 .text-button {
@@ -840,6 +846,7 @@ h1 {
 
 .tag-option {
   display: flex;
+  overflow-wrap: anywhere;
   width: 100%;
   min-height: 42px;
   align-items: center;
@@ -1006,6 +1013,11 @@ h1 {
   padding-bottom: 22px;
 }
 
+.random-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .shuffle-button {
   gap: 8px;
   padding: 0 16px;
@@ -1031,7 +1043,8 @@ h1 {
   color: var(--success);
 }
 
-.status-error {
+.status-error,
+.panel-heading .status-error {
   color: var(--danger);
 }
 
@@ -1249,6 +1262,7 @@ html:has(.picture-viewer[open]) {
 
 .picture-viewer[open] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
   max-width: none;
@@ -1275,6 +1289,8 @@ html:has(.picture-viewer[open]) {
 }
 
 .viewer-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
@@ -1285,6 +1301,7 @@ html:has(.picture-viewer[open]) {
 
 .viewer-info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   gap: 4px;
   min-width: 0;
@@ -1346,6 +1363,28 @@ html:has(.picture-viewer[open]) {
   white-space: nowrap;
 }
 
+.viewer-characters {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  overflow-x: auto;
+  color: #b4c6c6;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.viewer-characters button {
+  flex: none;
+  height: 36px;
+  border-radius: 999px;
+  padding-inline: 14px;
+  color: #d7f9f3;
+  background: rgb(81 159 150 / 25%);
+}
+
 .picture-viewer :is(button, a):hover:not(:disabled) {
   background: var(--accent-dark);
 }
@@ -1384,7 +1423,8 @@ html:has(.picture-viewer[open]) {
   text-align: center;
 }
 
-.results-panel {
+.results-panel,
+.filter-panel {
   scroll-margin-top: 16px;
 }
 
@@ -1810,10 +1850,39 @@ html:has(.picture-viewer[open]) {
     padding: 36px 28px;
   }
 
+  .mobile-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .mobile-actions .button {
+    gap: 8px;
+    padding-inline: 6px;
+  }
+
+  .mobile-actions svg {
+    width: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   .workspace {
     grid-template-columns: 1fr;
     gap: 12px;
     margin-top: 12px;
+  }
+
+  .random-results {
+    grid-row: 1;
+  }
+
+  .workspace:has(.random-results) .panel-index {
+    display: none;
   }
 
   .result-grid {
@@ -1910,6 +1979,32 @@ html:has(.picture-viewer[open]) {
     padding: 32px 22px;
   }
 
+  .search-intro {
+    gap: 18px;
+    padding: 24px 22px 21px;
+  }
+
+  .search-intro .kicker {
+    margin-bottom: 12px;
+  }
+
+  .search-intro h1 {
+    font-size: clamp(28px, 9.8vw, 41px);
+  }
+
+  .search-intro .intro-copy {
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.7;
+    text-wrap: balance;
+  }
+
+  .search-intro .archive-range {
+    gap: 6px;
+    padding: 12px 16px;
+    border-radius: 14px;
+  }
+
   h1 {
     font-size: clamp(36px, 11vw, 48px);
     letter-spacing: -0.055em;
@@ -1937,6 +2032,14 @@ html:has(.picture-viewer[open]) {
   .shuffle-button {
     padding: 0 10px;
     font-size: 13px;
+  }
+
+  .random-actions:has(.button-secondary) {
+    flex: 1 0 100%;
+  }
+
+  .random-actions:has(.button-secondary) .button {
+    flex: 1;
   }
 
   .result-placeholder {
@@ -1989,6 +2092,12 @@ html:has(.picture-viewer[open]) {
   }
 
   .viewer-count {
+    font-size: 13px;
+  }
+
+  .viewer-characters button {
+    min-width: 44px;
+    padding-inline: 12px;
     font-size: 13px;
   }
 
@@ -2066,6 +2175,21 @@ html:has(.picture-viewer[open]) {
 }
 
 @media (max-width: 360px) {
+  .wordmark strong {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .header-main > .header-action {
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .search-intro .kicker {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+
   .results-heading .panel-index {
     display: none;
   }

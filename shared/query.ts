@@ -11,7 +11,7 @@ export function parseQueryTags(value: string): string[] {
     // A literal percent sign is still a valid search keyword.
   }
   return decoded
-    .split(",")
+    .split(/[,，]/u)
     .map((tag) => tag.trim())
     .filter(Boolean)
 }

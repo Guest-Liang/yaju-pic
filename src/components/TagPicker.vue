@@ -1,44 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue"
-import {
-  MAX_QUERY_TAGS,
-  MAX_TAG_LENGTH,
-  parseQueryTags,
-} from "../../shared/query"
+import { computed, nextTick, ref } from "vue"
+import { MAX_QUERY_TAGS, MAX_TAG_LENGTH } from "../../shared/query"
 
 const props = defineProps<{
-  modelValue: string[]
   suggestions: string[]
 }>()
 
-const emit = defineEmits<{
-  "update:modelValue": [value: string[]]
-}>()
-
-const input = ref("")
+const tags = defineModel<string[]>({ required: true })
+const input = defineModel<string>("draft", { required: true })
+const emit = defineEmits<{ confirm: [] }>()
 const inputNode = ref<HTMLInputElement | null>(null)
 const isOpen = ref(false)
-const activeIndex = ref(0)
+const activeIndex = ref(-1)
 const isComposing = ref(false)
-const tagError = ref("")
-const limitReached = computed(() => props.modelValue.length >= MAX_QUERY_TAGS)
-
-watch(
-  () => props.modelValue,
-  (tags) => {
-    if (!tags.length) {
-      input.value = ""
-      tagError.value = ""
-      close()
-    }
-  },
-)
+const limitReached = computed(() => tags.value.length >= MAX_QUERY_TAGS)
 
 const options = computed(() => {
   if (limitReached.value) return []
   const query = input.value.trim()
   const normalizedQuery = normalize(query)
-  const selected = new Set(props.modelValue)
+  const selected = new Set(tags.value)
   const matching = props.suggestions.filter(
     (tag) =>
       !selected.has(tag) &&
@@ -50,13 +31,13 @@ const options = computed(() => {
     !selected.has(query) &&
     !matching.some((tag) => normalize(tag) === normalizedQuery)
   ) {
-    matching.unshift(query)
+    matching.push(query)
   }
   return matching
 })
 
 const activeDescendant = computed(() =>
-  isOpen.value && options.value.length
+  isOpen.value && activeIndex.value >= 0
     ? `tag-option-${activeIndex.value}`
     : undefined,
 )
@@ -70,55 +51,19 @@ function open(): void {
     close()
     return
   }
-  if (!isOpen.value) {
-    activeIndex.value = 0
-  }
   isOpen.value = true
 }
 
 function close(): void {
   isOpen.value = false
+  activeIndex.value = -1
 }
 
 function add(tag: string): void {
-  const additions = [...new Set(parseQueryTags(tag))].filter(
-    (value) => !props.modelValue.includes(value),
-  )
-  if (!additions.length) return
-  if (props.modelValue.length + additions.length > MAX_QUERY_TAGS) {
-    tagError.value = `最多选择 ${MAX_QUERY_TAGS} 个关键词，请先移除一项`
-    return
-  }
-  if (additions.some((value) => [...value].length > MAX_TAG_LENGTH)) {
-    tagError.value = `单个关键词最多 ${MAX_TAG_LENGTH} 字`
-    return
-  }
-  tagError.value = ""
-  emit("update:modelValue", [...props.modelValue, ...additions])
-  input.value = ""
-  activeIndex.value = 0
-  void nextTick(() => {
-    open()
-    inputNode.value?.focus()
-  })
-}
-
-function remove(tag: string): void {
-  tagError.value = ""
-  emit(
-    "update:modelValue",
-    props.modelValue.filter((item) => item !== tag),
-  )
-}
-
-function clear(): void {
-  tagError.value = ""
-  emit("update:modelValue", [])
-  input.value = ""
-  void nextTick(() => {
-    open()
-    inputNode.value?.focus()
-  })
+  input.value = tag
+  emit("confirm")
+  inputNode.value?.focus()
+  close()
 }
 
 function moveActive(step: number): void {
@@ -126,7 +71,11 @@ function moveActive(step: number): void {
   if (!count) {
     return
   }
-  activeIndex.value = (activeIndex.value + step + count) % count
+  open()
+  activeIndex.value =
+    activeIndex.value < 0 && step < 0
+      ? count - 1
+      : (activeIndex.value + step + count) % count
   void nextTick(() => {
     document
       .getElementById(`tag-option-${activeIndex.value}`)
@@ -134,16 +83,13 @@ function moveActive(step: number): void {
   })
 }
 
-function onInput(): void {
-  activeIndex.value = 0
-  if (!isComposing.value) {
-    open()
-  }
-}
-
-function onCompositionEnd(): void {
-  isComposing.value = false
-  onInput()
+function onInput(event: Event): void {
+  activeIndex.value = -1
+  if (event.type === "compositionend") isComposing.value = false
+  if (isComposing.value) return
+  const value = (event.target as HTMLInputElement).value
+  if (/[,，]$/u.test(value)) add(value)
+  else open()
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -151,23 +97,9 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
-  if (event.key === "ArrowDown") {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault()
-    if (isOpen.value) {
-      moveActive(1)
-    } else {
-      open()
-    }
-    return
-  }
-  if (event.key === "ArrowUp") {
-    event.preventDefault()
-    if (isOpen.value) {
-      moveActive(-1)
-    } else {
-      open()
-      activeIndex.value = Math.max(options.value.length - 1, 0)
-    }
+    moveActive(event.key === "ArrowDown" ? 1 : -1)
     return
   }
   if (event.key === "Enter") {
@@ -175,9 +107,8 @@ function onKeydown(event: KeyboardEvent): void {
     if (isOpen.value && selectedOption) {
       event.preventDefault()
       add(selectedOption)
-    } else if (input.value.trim()) {
-      event.preventDefault()
-      add(input.value)
+    } else {
+      close()
     }
     return
   }
@@ -185,32 +116,29 @@ function onKeydown(event: KeyboardEvent): void {
     close()
     return
   }
-  if (event.key === "Backspace" && !input.value && props.modelValue.length) {
-    const lastTag = props.modelValue.at(-1)
-    if (lastTag) {
-      remove(lastTag)
-    }
+  if (event.key === "Backspace" && !input.value && tags.value.length) {
+    tags.value = tags.value.slice(0, -1)
+    activeIndex.value = -1
   }
-}
-
-function onBlur(): void {
-  window.setTimeout(close, 120)
 }
 </script>
 
 <template>
   <div class="tag-picker">
-    <div v-if="modelValue.length" class="selected-tags" aria-live="polite">
+    <div v-if="tags.length" class="selected-tags" aria-live="polite">
       <button
-        v-for="tag in modelValue"
+        v-for="tag in tags"
         :key="tag"
         type="button"
         class="tag-token"
         :aria-label="`移除关键词 ${tag}`"
-        @click="remove(tag)"
+        @click="tags = tags.filter((item) => item !== tag)"
       >
         <span>{{ tag }}</span>
         <span aria-hidden="true">×</span>
+      </button>
+      <button type="button" class="text-button" @click="tags = []">
+        清空已选
       </button>
     </div>
 
@@ -221,7 +149,7 @@ function onBlur(): void {
           v-model="input"
           class="control tag-control"
           type="text"
-          :maxlength="MAX_TAG_LENGTH"
+          enterkeyhint="search"
           :readonly="limitReached"
           role="combobox"
           aria-label="关键词"
@@ -232,17 +160,15 @@ function onBlur(): void {
           aria-controls="tag-options"
           :aria-activedescendant="activeDescendant"
           :placeholder="
-            limitReached
-              ? '已选满 5 个关键词，移除后可继续添加'
-              : '输入关键词，按 Enter 添加'
+            limitReached ? '已选满，移除后可继续添加' : '输入关键词，回车查询'
           "
           @focus="open"
           @click="open"
           @input="onInput"
-          @blur="onBlur"
+          @blur="close"
           @keydown="onKeydown"
           @compositionstart="isComposing = true"
-          @compositionend="onCompositionEnd"
+          @compositionend="onInput"
         />
         <div v-if="isOpen" class="tag-menu">
           <div class="tag-menu-meta">
@@ -250,13 +176,14 @@ function onBlur(): void {
           </div>
           <ul id="tag-options" class="tag-options" role="listbox">
             <li v-if="!options.length" class="tag-no-result">
-              直接按 Enter 也可以添加自定义关键词
+              可直接输入自定义关键词
             </li>
             <li v-for="(tag, index) in options" :key="`${tag}-${index}`">
               <button
                 :id="`tag-option-${index}`"
                 type="button"
                 role="option"
+                tabindex="-1"
                 class="tag-option"
                 :class="{ active: index === activeIndex }"
                 :aria-selected="index === activeIndex"
@@ -278,19 +205,18 @@ function onBlur(): void {
       <button
         type="button"
         class="text-button"
-        :disabled="!modelValue.length"
-        @click="clear"
+        :disabled="!input.trim()"
+        @mousedown.prevent
+        @click="add(input)"
       >
-        清空
+        添加
       </button>
     </div>
 
     <p id="tag-help" class="field-help">
-      已选 {{ modelValue.length }} / {{ MAX_QUERY_TAGS }} 个；单个关键词最多 32
-      字；多个关键词按 AND 查询。方向键选择，Backspace删除最后一项。
-    </p>
-    <p v-if="tagError" class="field-help status-error" role="alert">
-      {{ tagError }}
+      回车查询，点「添加」或输入逗号可继续加词。也可用 ↑↓ 选中建议后按回车确认。
+      已选 {{ tags.length }} / {{ MAX_QUERY_TAGS }} 个，每个最多
+      {{ MAX_TAG_LENGTH }} 字，多个词需同时匹配。
     </p>
   </div>
 </template>
