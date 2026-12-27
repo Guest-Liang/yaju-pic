@@ -252,6 +252,9 @@ onBeforeUnmount(() => {
           <p class="intro-copy">
             按日期、发布平台、关键词与画面方向组合筛选。关键词可以从建议中选择，也可以直接输入。
           </p>
+          <p class="field-help">
+            本站使用 Cloudflare，部分地区访问时可能较慢。
+          </p>
         </div>
         <div class="archive-range">
           <span>当前收录范围</span>
