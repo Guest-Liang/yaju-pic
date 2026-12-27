@@ -134,16 +134,27 @@ export async function queryPictures(
 
     for (const tag of tags) {
       const escapedTag = escapeLikeValue(normalizeTagForSearch(tag))
-      conditions.push(`(
-        ${SEARCHABLE_PICTURE_NAME} LIKE ? ESCAPE '\\' OR
-        ${SEARCHABLE_PICTURE_NAME} LIKE ? ESCAPE '\\' OR
-        ${SEARCHABLE_PICTURE_NAME} LIKE ? ESCAPE '\\' OR
-        ${SEARCHABLE_PICTURE_NAME} LIKE ? ESCAPE '\\'
-      )`)
-      params.push(`%\\_${escapedTag}%`)
-      params.push(`%&${escapedTag}&%`)
-      params.push(`%${escapedTag}\\_%`)
-      params.push(`%（${escapedTag}）%`)
+      const patterns = [`%（${escapedTag}）%`]
+      if (/.·./u.test(tag)) {
+        // 「角色名·后缀」按完整标签匹配，后面可以跟作品备注。
+        for (const role of [`%\\_${escapedTag}`, `%&${escapedTag}`]) {
+          patterns.push(`${role}\\_%`, `${role}&%`, `${role}（%`)
+        }
+      } else {
+        // 保留原有关键词匹配，补充额外情况
+        patterns.push(
+          `%\\_${escapedTag}%`,
+          `%&${escapedTag}&%`,
+          `%${escapedTag}\\_%`,
+          `%&${escapedTag}·%`,
+          `%&${escapedTag}（%`,
+        )
+      }
+      const matches = patterns.map(
+        () => `${SEARCHABLE_PICTURE_NAME} LIKE ? ESCAPE '\\'`,
+      )
+      conditions.push(`(${matches.join(" OR ")})`)
+      params.push(...patterns)
     }
   }
 
