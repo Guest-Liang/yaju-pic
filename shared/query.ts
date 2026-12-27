@@ -1,4 +1,5 @@
 export const QUERY_PAGE_SIZE = 10
+export const RANDOM_PICTURE_COUNT = 3
 export const MAX_QUERY_TAGS = 5
 export const MAX_TAG_LENGTH = 32
 

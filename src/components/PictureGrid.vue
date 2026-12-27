@@ -7,7 +7,12 @@ import {
 } from "../lib/format"
 import type { Picture } from "../types"
 
-const props = defineProps<{ pictures: Picture[]; offset: number }>()
+const props = defineProps<{
+  pictures: Picture[]
+  offset: number
+  random: boolean
+}>()
+defineEmits<{ preview: [index: number] }>()
 const grid = ref<HTMLOListElement | null>(null)
 const failed = reactive(new Set<number>())
 const retries = reactive(new Map<number, number>())
@@ -52,7 +57,12 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <ol ref="grid" class="result-grid" :start="offset + 1">
+  <ol
+    ref="grid"
+    class="result-grid"
+    :class="{ 'random-grid': random }"
+    :start="offset + 1"
+  >
     <li v-for="(picture, index) in pictures" :key="picture.id">
       <article class="picture-card">
         <div
@@ -61,12 +71,12 @@ onBeforeUnmount(() => observer?.disconnect())
             aspectRatio: `${picture.width || 1} / ${picture.height || 1}`,
           }"
         >
-          <a
+          <button
             v-if="!failed.has(picture.id)"
-            :href="picture.url"
-            target="_blank"
-            rel="noreferrer"
-            :aria-label="`查看原图：${picture.name}`"
+            type="button"
+            :aria-label="`预览大图：${picture.name}`"
+            aria-haspopup="dialog"
+            @click="$emit('preview', index)"
           >
             <img
               :key="`${picture.id}-${retries.get(picture.id) ?? 0}`"
@@ -78,7 +88,7 @@ onBeforeUnmount(() => observer?.disconnect())
               decoding="async"
               @error="failed.add(picture.id)"
             />
-          </a>
+          </button>
           <div v-else class="picture-error" role="status">
             <p>预览加载失败</p>
             <button type="button" class="text-button" @click="retry(picture)">
@@ -88,7 +98,9 @@ onBeforeUnmount(() => observer?.disconnect())
               >查看原图 ↗</a
             >
           </div>
-          <span>{{ String(offset + index + 1).padStart(3, "0") }}</span>
+          <span v-if="!random">{{
+            String(offset + index + 1).padStart(3, "0")
+          }}</span>
         </div>
         <div class="picture-body">
           <h3>
@@ -96,7 +108,10 @@ onBeforeUnmount(() => observer?.disconnect())
               picture.name
             }}</a>
           </h3>
-          <dl class="picture-meta">
+          <p v-if="random" class="random-size">
+            {{ picture.width }} × {{ picture.height }}
+          </p>
+          <dl v-else class="picture-meta">
             <div>
               <dt>尺寸</dt>
               <dd>{{ picture.width }} × {{ picture.height }}</dd>

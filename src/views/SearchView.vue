@@ -4,11 +4,13 @@ import {
   MAX_QUERY_TAGS,
   parseQueryTags,
   QUERY_PAGE_SIZE,
+  RANDOM_PICTURE_COUNT,
   recentDateRange,
   validateDateRange,
 } from "../../shared/query"
 import DatePicker from "../components/DatePicker.vue"
 import PictureGrid from "../components/PictureGrid.vue"
+import PictureViewer from "../components/PictureViewer.vue"
 import SiteHeader from "../components/SiteHeader.vue"
 import TagPicker from "../components/TagPicker.vue"
 import { fetchSiteConfig, queryPictures } from "../lib/api"
@@ -30,6 +32,8 @@ const portrait = ref(false)
 const page = ref<PicturePage | null>(null)
 const results = computed(() => page.value?.items ?? [])
 const submittedQuery = ref<PictureQuery | null>(null)
+const randomMode = computed(() => submittedQuery.value?.random === true)
+const previewIndex = ref<number | null>(null)
 const resultsPanel = ref<HTMLElement | null>(null)
 const failedOffset = ref<number | null>(null)
 const hasSearched = ref(false)
@@ -65,7 +69,8 @@ const selectedRecent = computed(
 const queryChanged = computed(
   () =>
     submittedQuery.value &&
-    JSON.stringify(buildQuery()) !== JSON.stringify(submittedQuery.value),
+    JSON.stringify(buildQuery(randomMode.value)) !==
+      JSON.stringify(submittedQuery.value),
 )
 
 const rangeText = computed(() => {
@@ -100,8 +105,8 @@ async function loadConfig(): Promise<void> {
   await configRequest
 }
 
-function buildQuery(): PictureQuery {
-  const query: PictureQuery = {}
+function buildQuery(random: boolean): PictureQuery {
+  const query: PictureQuery = random ? { random } : {}
   if (startDate.value) {
     query.startDate = startDate.value
   }
@@ -126,8 +131,8 @@ function chooseRecent(days: 7 | 15 | 30): void {
   endDate.value = range.endDate
 }
 
-async function submitQuery(): Promise<void> {
-  const query = buildQuery()
+async function submitQuery(random = false): Promise<void> {
+  const query = buildQuery(random)
   const error =
     dateError.value ||
     (parseQueryTags(query.tag ?? "").length > MAX_QUERY_TAGS
@@ -159,7 +164,9 @@ async function loadPage(offset: number, scroll = false): Promise<void> {
   queryController = controller
   querying.value = true
   failedOffset.value = null
-  queryStatus.value = `正在读取第 ${Math.floor(offset / QUERY_PAGE_SIZE) + 1} 页…`
+  queryStatus.value = randomMode.value
+    ? "正在随机抽取…"
+    : `正在读取第 ${Math.floor(offset / QUERY_PAGE_SIZE) + 1} 页…`
   queryTone.value = "progress"
   try {
     const payload = await queryPictures(
@@ -170,7 +177,9 @@ async function loadPage(offset: number, scroll = false): Promise<void> {
     if (sequence !== querySequence) return
     page.value = payload
     if (payload.items.length) {
-      queryStatus.value = `第 ${pageNumber.value} / ${totalPages.value} 页 · 显示第 ${offset + 1}–${offset + payload.items.length} 张`
+      queryStatus.value = randomMode.value
+        ? `本组 ${payload.items.length} 张 · 点击放大`
+        : `第 ${pageNumber.value} / ${totalPages.value} 页 · 显示第 ${offset + 1}–${offset + payload.items.length} 张`
       queryTone.value = "success"
     } else {
       queryStatus.value = offset ? "这一页没有更多图片" : "没有符合条件的图片"
@@ -251,7 +260,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="workspace" aria-label="图片查询工具">
-        <form class="filter-panel" @submit.prevent="submitQuery">
+        <form class="filter-panel" @submit.prevent="submitQuery()">
           <div class="panel-heading">
             <span class="panel-index">01</span>
             <div>
@@ -355,6 +364,7 @@ onBeforeUnmount(() => {
         <section
           ref="resultsPanel"
           class="results-panel"
+          :class="{ 'random-results': randomMode }"
           aria-labelledby="results-title"
           :aria-busy="querying"
         >
@@ -362,26 +372,55 @@ onBeforeUnmount(() => {
             <div class="panel-heading">
               <span class="panel-index">02</span>
               <div>
-                <h2 id="results-title">查询结果</h2>
-                <p>
+                <h2 id="results-title">
+                  {{ randomMode ? "随机看图" : "查询结果" }}
+                </h2>
+                <p v-if="randomMode" role="status">{{ queryStatus }}</p>
+                <p v-else>
                   <span v-if="page"
                     >共 {{ page.total }} 张 · 共 {{ totalPages }} 页 · </span
                   >每页 {{ QUERY_PAGE_SIZE }} 张
                 </p>
               </div>
             </div>
-            <p
-              class="query-status"
-              :class="`status-${queryTone}`"
-              role="status"
-              aria-live="polite"
+            <button
+              type="button"
+              class="button shuffle-button"
+              :disabled="querying"
+              @click="submitQuery(true)"
             >
-              {{ queryStatus }}
-            </p>
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 5-3.4M14 9.4C15.5 7.4 17 6 19 6h2m-3-3 3 3-3 3"
+                />
+              </svg>
+              {{
+                randomMode && !queryChanged
+                  ? "换一组"
+                  : `随机 ${RANDOM_PICTURE_COUNT} 张`
+              }}
+            </button>
           </div>
-
+          <p
+            v-if="!randomMode && queryStatus"
+            class="query-status"
+            :class="`status-${queryTone}`"
+            role="status"
+          >
+            {{ queryStatus }}
+          </p>
           <p v-if="queryChanged" class="field-help">
-            筛选条件已更改，点击“开始查询”后生效。
+            筛选条件已更改，重新查询或随机抽取后生效。
           </p>
           <button
             v-if="failedOffset !== null && !querying"
@@ -389,14 +428,15 @@ onBeforeUnmount(() => {
             type="button"
             @click="loadPage(failedOffset)"
           >
-            重试这一页
+            重试
           </button>
 
           <div
             v-if="!hasSearched"
             class="result-placeholder result-placeholder-plain"
           >
-            <p>选择条件开始查询</p>
+            <p>选择条件开始查询，或直接随机看图</p>
+            <small>有筛选条件时，只从匹配的图片中抽取</small>
           </div>
           <div
             v-else-if="!querying && !results.length"
@@ -415,9 +455,18 @@ onBeforeUnmount(() => {
             v-if="results.length"
             :pictures="results"
             :offset="page?.offset ?? 0"
+            :random="randomMode"
+            @preview="previewIndex = $event"
+          />
+          <PictureViewer
+            v-if="previewIndex !== null && page && submittedQuery"
+            :initial-page="page"
+            :start-index="previewIndex"
+            :query="submittedQuery"
+            @close="previewIndex = null"
           />
           <nav
-            v-if="page && (results.length || page.offset > 0)"
+            v-if="!randomMode && page && (results.length || page.offset > 0)"
             class="pagination"
             aria-label="查询结果分页"
           >

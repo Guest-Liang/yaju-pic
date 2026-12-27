@@ -38,6 +38,7 @@ export interface SiteConfig {
 }
 
 export interface PictureQuery {
+  random?: boolean
   startDate?: string
   endDate?: string
   tag?: string

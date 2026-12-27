@@ -1,3 +1,4 @@
+import { QUERY_PAGE_SIZE, RANDOM_PICTURE_COUNT } from "../shared/query"
 import { hasUploadAccess } from "./access"
 import {
   countPictureRecords,
@@ -5,7 +6,6 @@ import {
   getPictureIdsByPlatform,
   insertPicture,
   listPictureRecords,
-  QUERY_PAGE_SIZE,
   queryPictures,
 } from "./db"
 import {
@@ -76,7 +76,8 @@ export async function handleRequest(
     }
 
     const body = bodyResult.value
-    const offset = parseQueryOffset(body.offset)
+    const random = body.random === true
+    const offset = random ? 0 : parseQueryOffset(body.offset)
     if (offset === null) {
       return jsonError(`查询偏移量必须是 0 到 ${MAX_QUERY_OFFSET} 的整数`, 400)
     }
@@ -88,6 +89,7 @@ export async function handleRequest(
       platform: stringValue(body.platform).trim(),
       rawOrientation: stringValue(body.orientation),
       offset,
+      random,
     })
     if ("error" in result) {
       return jsonResponse(
@@ -103,7 +105,7 @@ export async function handleRequest(
       items: result.results,
       total: result.total,
       offset,
-      limit: QUERY_PAGE_SIZE,
+      limit: random ? RANDOM_PICTURE_COUNT : QUERY_PAGE_SIZE,
       done: result.done,
       nextOffset: result.done ? null : offset + result.results.length,
     })

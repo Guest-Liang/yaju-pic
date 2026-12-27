@@ -3,6 +3,7 @@ import {
   MAX_TAG_LENGTH,
   parseQueryTags,
   QUERY_PAGE_SIZE,
+  RANDOM_PICTURE_COUNT,
   validateDateRange,
 } from "../shared/query"
 import { ALLOWED_EXTENSIONS } from "./image-meta"
@@ -14,7 +15,6 @@ import type {
 } from "./types"
 
 const PICTURES_TABLE = "pictures"
-export { QUERY_PAGE_SIZE } from "../shared/query"
 const SEARCHABLE_PICTURE_NAME = `replace(
   replace(name, '(', '（'),
   ')',
@@ -93,6 +93,7 @@ export async function queryPictures(
     platform,
     rawOrientation,
     offset,
+    random,
   }: {
     startDate: string
     endDate: string
@@ -100,6 +101,7 @@ export async function queryPictures(
     platform: string
     rawOrientation: string
     offset: number
+    random: boolean
   },
 ): Promise<QueryResult> {
   const dateError = validateDateRange(startDate, endDate)
@@ -161,11 +163,23 @@ export async function queryPictures(
     params.push(JSON.stringify(ids))
   }
 
-  if (!conditions.length) {
+  const where = conditions.join(" AND ")
+  if (random) {
+    const { results } = await env.yaju_pic_db
+      .prepare(
+        `SELECT ${PICTURE_COLUMNS} FROM ${PICTURES_TABLE}
+         ${where ? `WHERE ${where}` : ""}
+         ORDER BY RANDOM() LIMIT ?`,
+      )
+      .bind(...params, RANDOM_PICTURE_COUNT)
+      .all<PictureRecord>()
+    return { results, total: results.length, done: true }
+  }
+
+  if (!where) {
     return { error: "请指定查询内容", status: 400 }
   }
 
-  const where = conditions.join(" AND ")
   const count = await env.yaju_pic_db
     .prepare(`SELECT COUNT(*) AS count FROM ${PICTURES_TABLE} WHERE ${where}`)
     .bind(...params)
