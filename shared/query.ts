@@ -37,13 +37,7 @@ export function validateDateRange(startDate = "", endDate = ""): string | null {
   return null
 }
 
-export function recentDateRange(
-  days: 7 | 15 | 30,
-  now = new Date(),
-): {
-  startDate: string
-  endDate: string
-} {
+export function beijingDate(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Shanghai",
     year: "numeric",
@@ -51,7 +45,17 @@ export function recentDateRange(
     day: "2-digit",
   }).formatToParts(now)
   const part = (type: string) => parts.find((item) => item.type === type)?.value
-  const endDate = `${part("year")}-${part("month")}-${part("day")}`
+  return `${part("year")}-${part("month")}-${part("day")}`
+}
+
+export function recentDateRange(
+  days: 7 | 15 | 30,
+  now = new Date(),
+): {
+  startDate: string
+  endDate: string
+} {
+  const endDate = beijingDate(now)
   const start = new Date(`${endDate}T00:00:00.000Z`)
   start.setUTCDate(start.getUTCDate() - days + 1)
   return { startDate: start.toISOString().slice(0, 10), endDate }

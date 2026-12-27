@@ -77,9 +77,7 @@ export async function getPictureIdsByPlatform(
     const stem = name.slice(0, dot).replace(/-\d{8}-[0-9a-f]{6}$/iu, "")
     const platform = /^\d{4}-\d{2}-\d{2}_.+_([^_]+)$/u.exec(stem)?.[1]?.trim()
     if (!platform) continue
-    const ids = idsByPlatform.get(platform)
-    if (ids) ids.push(id)
-    else idsByPlatform.set(platform, [id])
+    idsByPlatform.getOrInsertComputed(platform, () => []).push(id)
   }
   return idsByPlatform
 }
@@ -253,26 +251,24 @@ export async function countPictureRecords(env: Env): Promise<number> {
 
 export async function listPictureRecords(
   env: Env,
-  paging?: { limit: number; offset: number },
+  selection?: { limit: number; offset: number } | { ids: number[] },
 ): Promise<PictureListRecord[]> {
-  if (paging) {
-    const safeLimit = Math.min(Math.max(paging.limit, 1), 100)
-    const safeOffset = Math.max(paging.offset, 0)
-    const raw = await env.yaju_pic_db
+  const select = `SELECT id, name, url FROM ${PICTURES_TABLE}`
+  let statement: D1PreparedStatement
+  if (selection && "ids" in selection) {
+    statement = env.yaju_pic_db
       .prepare(
-        `SELECT id, name, url
-        FROM ${PICTURES_TABLE}
-        ORDER BY id ASC
-        LIMIT ? OFFSET ?`,
+        `${select} WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id ASC`,
       )
-      .bind(safeLimit, safeOffset)
-      .all<PictureListRecord>()
-    return raw.results ?? []
+      .bind(JSON.stringify(selection.ids))
+  } else if (selection) {
+    statement = env.yaju_pic_db
+      .prepare(`${select} ORDER BY id ASC LIMIT ? OFFSET ?`)
+      .bind(selection.limit, selection.offset)
+  } else {
+    statement = env.yaju_pic_db.prepare(`${select} ORDER BY id ASC`)
   }
-
-  const raw = await env.yaju_pic_db
-    .prepare(`SELECT id, name, url FROM ${PICTURES_TABLE} ORDER BY id ASC`)
-    .all<PictureListRecord>()
+  const raw = await statement.all<PictureListRecord>()
   return raw.results ?? []
 }
 

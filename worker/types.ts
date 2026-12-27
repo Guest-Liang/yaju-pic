@@ -33,7 +33,8 @@ export interface PictureDateRange {
 
 export interface ObjectCheckResult extends PictureListRecord {
   r2Key?: string
-  matched: boolean
+  // 只有 R2 明确返回不存在时才记为 false，未能完成检查为 null。
+  matched: boolean | null
   message: string
 }
 

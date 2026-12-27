@@ -41,7 +41,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
 export async function queryPictures(
   query: PictureQuery,
   offset = 0,
-  signal?: AbortSignal,
+  signal: AbortSignal | null = null,
 ): Promise<PicturePage> {
   const { response, payload } = await requestJson("/api/query-pic", {
     method: "POST",
@@ -119,8 +119,7 @@ export async function uploadPictures(
 }
 
 export async function checkUploadBatch(
-  offset: number,
-  limit: number,
+  selection: { offset: number; limit: number } | { ids: number[] },
 ): Promise<UploadCheckBatch> {
   const { response, payload } = await requestJson("/api/upload-check", {
     method: "POST",
@@ -128,7 +127,7 @@ export async function checkUploadBatch(
       "Content-Type": "application/json",
       ...accessRequestHeaders(),
     },
-    body: JSON.stringify({ offset, limit }),
+    body: JSON.stringify(selection),
   })
   if (response.status === 401 || response.status === 403) {
     throw new ApiError("Cloudflare Access 登录已过期", response.status)
@@ -146,6 +145,7 @@ export async function checkUploadBatch(
     done: booleanField(record.done),
     matched: numberField(record.matched),
     missing: numberField(record.missing),
+    failed: numberField(record.failed),
     missingItems: objectCheckArray(record.missingItems),
     errors: objectCheckArray(record.errors),
   }
@@ -271,7 +271,7 @@ function parseObjectCheck(value: unknown): ObjectCheckResult {
     name: stringField(record.name),
     url: stringField(record.url),
     r2Key: optionalStringField(record.r2Key),
-    matched: booleanField(record.matched),
+    matched: record.matched === null ? null : booleanField(record.matched),
     message: stringField(record.message),
   }
 }

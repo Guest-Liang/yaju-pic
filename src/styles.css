@@ -1024,11 +1024,55 @@ h1 {
   min-height: 44px;
 }
 
+.query-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 .query-status {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.5;
+}
+
+.picture-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.picture-jump input {
+  width: 7ch;
+  height: 38px;
+  border: 1px solid var(--line-dark);
+  border-radius: 10px;
+  padding: 0 4px;
+  color: inherit;
+  background: var(--surface);
+  text-align: center;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.picture-jump input::-webkit-inner-spin-button,
+.picture-jump input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.picture-jump .button {
+  min-height: 38px;
+  border-radius: 10px;
+  padding-inline: 14px;
+  font-size: 14px;
 }
 
 .status-idle {
@@ -1297,6 +1341,12 @@ html:has(.picture-viewer[open]) {
 .viewer-count {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.viewer-count input {
+  border-color: rgb(255 255 255 / 32%);
+  background: rgb(255 255 255 / 10%);
+  outline-color: #85d9d2;
 }
 
 .viewer-info {
@@ -1735,9 +1785,20 @@ html:has(.picture-viewer[open]) {
   font-size: 12px;
 }
 
+.check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-actions .button {
+  flex: 1 0 auto;
+  padding-inline: 12px;
+}
+
 .check-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 20px;
 }
@@ -2095,6 +2156,24 @@ html:has(.picture-viewer[open]) {
     font-size: 13px;
   }
 
+  .picture-jump + .viewer-info:has(strong) {
+    display: contents;
+  }
+
+  .picture-jump + .viewer-info span {
+    flex: 1;
+    text-wrap: balance;
+  }
+
+  .picture-jump + .viewer-info strong {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .viewer-characters {
+    order: 2;
+  }
+
   .viewer-characters button {
     min-width: 44px;
     padding-inline: 12px;
@@ -2136,7 +2215,6 @@ html:has(.picture-viewer[open]) {
     margin: 5px 0 0;
     text-align: left;
   }
-
 }
 
 @media (max-width: 560px), (min-width: 801px) and (max-width: 1000px) {
@@ -2167,10 +2245,6 @@ html:has(.picture-viewer[open]) {
   .filter-actions .button,
   .upload-actions .button {
     flex: 1 1 100%;
-  }
-
-  .check-metrics {
-    grid-template-columns: 1fr;
   }
 }
 

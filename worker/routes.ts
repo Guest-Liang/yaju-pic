@@ -91,7 +91,7 @@ export async function handleRequest(
       offset,
       random,
     })
-    if ("error" in result) {
+    if (result.error !== undefined) {
       return jsonResponse(
         {
           error: result.error,
@@ -243,9 +243,19 @@ async function handleUploadCheck(
   env: Env,
   body: Record<string, unknown>,
 ): Promise<Response> {
+  const ids = body.ids
+  if (
+    ids !== undefined &&
+    (!Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 100 ||
+      !ids.every((id) => Number.isSafeInteger(id) && id > 0))
+  ) {
+    return jsonError("重查时请提供 1 到 100 个有效的图片 ID")
+  }
   const requestedLimit = Number(body.limit)
   const requestedOffset = Number(body.offset)
-  const hasPaging = "limit" in body || "offset" in body
+  const hasPaging = !ids && ("limit" in body || "offset" in body)
   const limit =
     Number.isInteger(requestedLimit) && requestedLimit > 0
       ? Math.min(requestedLimit, 100)
@@ -254,11 +264,11 @@ async function handleUploadCheck(
     Number.isInteger(requestedOffset) && requestedOffset > 0
       ? requestedOffset
       : 0
-  const total = await countPictureRecords(env)
   const records = await listPictureRecords(
     env,
-    hasPaging ? { limit, offset } : undefined,
+    ids ? { ids } : hasPaging ? { limit, offset } : undefined,
   )
+  const total = hasPaging ? await countPictureRecords(env) : records.length
   const checks = await runLimited(records, 10, (record) =>
     checkRecordObject(env, record),
   )
@@ -267,15 +277,9 @@ async function handleUploadCheck(
   let matched = 0
 
   for (const check of checks) {
-    if (check.matched) {
-      matched += 1
-      continue
-    }
-
-    missingItems.push(check)
-    if (check.message && check.message !== "R2 中缺少对应对象") {
-      errors.push(check)
-    }
+    if (check.matched === null) errors.push(check)
+    else if (check.matched) matched += 1
+    else missingItems.push(check)
   }
 
   return jsonResponse({
@@ -283,9 +287,10 @@ async function handleUploadCheck(
     checked: records.length,
     offset: hasPaging ? offset : 0,
     limit: hasPaging ? limit : records.length,
-    done: hasPaging ? Math.min(offset + records.length, total) >= total : true,
+    done: !hasPaging || offset + records.length >= total,
     matched,
     missing: missingItems.length,
+    failed: errors.length,
     missingItems,
     errors,
   })

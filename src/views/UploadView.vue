@@ -11,6 +11,7 @@ import { fileIdentity, formatBytes } from "../lib/format"
 import type {
   ObjectCheckResult,
   StatusTone,
+  UploadCheckBatch,
   UploadItemResult,
   UploadLimits,
 } from "../types"
@@ -29,13 +30,10 @@ interface FileStatus {
   badges: StatusBadge[]
 }
 
-interface CheckSummary {
-  total: number
-  matched: number
-  missing: number
-  missingItems: ObjectCheckResult[]
-  errors: ObjectCheckResult[]
-}
+type CheckSummary = Pick<
+  UploadCheckBatch,
+  "total" | "matched" | "missing" | "failed" | "missingItems" | "errors"
+>
 
 const DEFAULT_LIMITS: UploadLimits = {
   maxFiles: 20,
@@ -234,51 +232,59 @@ async function upload(): Promise<void> {
   }
 }
 
-async function runConsistencyCheck(): Promise<void> {
+async function runConsistencyCheck(onlyFailed = false): Promise<void> {
   if (checking.value) {
     return
   }
 
+  const previous = onlyFailed ? checkSummary.value : null
+  const retryIds = previous?.errors.map(({ id }) => id)
+  const action = previous ? "重查" : "检查"
   checking.value = true
-  checkStatus.value = "正在分批检查 D1 与 R2…"
+  checkStatus.value = previous ? "正在重查失败项…" : "正在分批检查 D1 与 R2…"
   checkTone.value = "progress"
   checkDone.value = 0
-  checkTotal.value = 0
-  checkSummary.value = null
+  checkTotal.value = retryIds?.length ?? 0
+  if (!previous) checkSummary.value = null
 
   const batchSize = 50
   let offset = 0
-  let total = 0
-  let matched = 0
-  const missingItems: ObjectCheckResult[] = []
+  let matched = previous?.matched ?? 0
+  const missingItems = [...(previous?.missingItems ?? [])]
   const errors: ObjectCheckResult[] = []
 
   try {
     while (true) {
-      const batch = await checkUploadBatch(offset, batchSize)
-      total = batch.total || total
+      const ids = retryIds?.slice(offset, offset + batchSize)
+      const batch = await checkUploadBatch(
+        ids ? { ids } : { offset, limit: batchSize },
+      )
       matched += batch.matched
       missingItems.push(...batch.missingItems)
       errors.push(...batch.errors)
-      offset += batch.checked
-      checkDone.value = Math.min(offset, total)
-      checkTotal.value = total
-      checkStatus.value = `检查中：${checkDone.value} / ${total}`
+      offset += ids?.length ?? batch.checked
+      checkTotal.value = retryIds?.length ?? batch.total
+      checkDone.value = Math.min(offset, checkTotal.value)
+      checkStatus.value = `${action}中：${checkDone.value} / ${checkTotal.value}`
 
-      if (batch.done || batch.checked === 0 || offset >= total) {
+      if (
+        offset >= checkTotal.value ||
+        (!retryIds && (batch.done || !batch.checked))
+      ) {
         break
       }
     }
 
     checkSummary.value = {
-      total,
+      total: matched + missingItems.length + errors.length,
       matched,
       missing: missingItems.length,
+      failed: errors.length,
       missingItems,
       errors,
     }
-    checkStatus.value = `检查完成：${matched} 条匹配，${missingItems.length} 条缺失`
-    checkTone.value = missingItems.length ? "error" : "success"
+    checkStatus.value = `${action}完成：${matched} 条匹配，${missingItems.length} 条确认缺失，${errors.length} 条检查失败`
+    checkTone.value = missingItems.length || errors.length ? "error" : "success"
   } catch (error) {
     if (
       error instanceof ApiError &&
@@ -501,14 +507,25 @@ onMounted(() => {
             分批读取 D1 图片记录，并确认 R2
             中存在对应对象。检查不会修改或删除数据。
           </p>
-          <button
-            type="button"
-            class="button button-dark"
-            :disabled="checking"
-            @click="runConsistencyCheck"
-          >
-            {{ checking ? "检查中…" : "运行检查" }}
-          </button>
+          <div class="check-actions">
+            <button
+              type="button"
+              class="button button-dark"
+              :disabled="checking"
+              @click="runConsistencyCheck()"
+            >
+              {{ checking ? "检查中…" : "运行检查" }}
+            </button>
+            <button
+              v-if="checkSummary?.failed"
+              type="button"
+              class="button button-secondary"
+              :disabled="checking"
+              @click="runConsistencyCheck(true)"
+            >
+              仅重查失败项
+            </button>
+          </div>
 
           <div v-if="checking || checkTotal" class="progress-block">
             <div class="progress-track" aria-hidden="true">
@@ -537,10 +554,17 @@ onMounted(() => {
               <strong>{{ checkSummary.matched }}</strong>
             </div>
             <div>
-              <span>缺失</span>
+              <span>确认缺失</span>
               <strong>{{ checkSummary.missing }}</strong>
             </div>
+            <div>
+              <span>检查失败</span>
+              <strong>{{ checkSummary.failed }}</strong>
+            </div>
           </div>
+          <p v-if="checkSummary?.failed" class="field-help">
+            检查失败表示暂时无法确认图片是否存在，不计入缺失。重查只检查这些记录。
+          </p>
 
           <details class="check-details">
             <summary>查看完整检查结果</summary>

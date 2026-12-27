@@ -47,7 +47,8 @@ export async function getAvailableObjectName(
   const date = new Date().toISOString().slice(0, 10).replaceAll("-", "")
 
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    const candidate = `${base}-${date}-${randomHex(3)}${extension}`
+    const suffix = crypto.getRandomValues(new Uint8Array(3)).toHex()
+    const candidate = `${base}-${date}-${suffix}${extension}`
     if (!(await objectExists(env, candidate))) {
       return candidate
     }
@@ -64,7 +65,7 @@ export async function checkRecordObject(
   if (!objectName) {
     return {
       ...record,
-      matched: false,
+      matched: null,
       message: "无法从 URL 解析 R2 对象名",
     }
   }
@@ -81,7 +82,7 @@ export async function checkRecordObject(
     return {
       ...record,
       r2Key: objectName,
-      matched: false,
+      matched: null,
       message: "检查 R2 对象时失败",
     }
   }
@@ -105,10 +106,4 @@ function publicBaseUrl(env: Env): string {
     env.R2_PUBLIC_BASE_URL.trim().replace(/\/+$/u, "") ||
     FALLBACK_PUBLIC_BASE_URL
   )
-}
-
-function randomHex(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength)
-  crypto.getRandomValues(bytes)
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }

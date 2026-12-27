@@ -11,6 +11,7 @@ import {
 } from "../../shared/query"
 import DatePicker from "../components/DatePicker.vue"
 import PictureGrid from "../components/PictureGrid.vue"
+import PictureJump from "../components/PictureJump.vue"
 import PictureViewer from "../components/PictureViewer.vue"
 import SiteHeader from "../components/SiteHeader.vue"
 import TagPicker from "../components/TagPicker.vue"
@@ -46,7 +47,7 @@ const previousGroup = ref<PicturePage | null>(null)
 const results = computed(() => page.value?.items ?? [])
 const submittedQuery = ref<PictureQuery | null>(null)
 const randomMode = computed(() => submittedQuery.value?.random === true)
-const previewIndex = ref<number | null>(null)
+const previewPosition = ref<number | null>(null)
 const filterPanel = ref<HTMLFormElement | null>(null)
 const resultsPanel = ref<HTMLElement | null>(null)
 const failedOffset = ref<number | null>(null)
@@ -264,7 +265,7 @@ function clearQuery(): void {
 }
 
 function closePreview(character?: string): void {
-  previewIndex.value = null
+  previewPosition.value = null
   if (character) {
     clearQuery()
     selectedTags.value = [character]
@@ -381,7 +382,8 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p class="field-help">
-              快捷范围包含今天；最近一个月按 30 天计算。也可只选开始或结束日期。
+              日期按北京时间计算。快捷范围包含今天，最近一个月按 30
+              天计算。也可只选开始或结束日期。
             </p>
             <p v-if="dateError" class="field-help status-error" role="alert">
               {{ dateError }}
@@ -519,14 +521,21 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
-          <p
-            v-if="!randomMode && queryStatus"
-            class="query-status"
-            :class="`status-${queryTone}`"
-            role="status"
-          >
-            {{ queryStatus }}
-          </p>
+          <div v-if="!randomMode && queryStatus" class="query-summary">
+            <p
+              class="query-status"
+              :class="`status-${queryTone}`"
+              role="status"
+            >
+              {{ queryStatus }}
+            </p>
+            <PictureJump
+              v-if="page && results.length && page.total > 1"
+              :total="page.total"
+              :disabled="querying"
+              @jump="previewPosition = $event"
+            />
+          </div>
           <p v-if="queryChanged" class="field-help">
             筛选条件已更改，重新查询或随机抽取后生效。
           </p>
@@ -564,12 +573,12 @@ onBeforeUnmount(() => {
             :pictures="results"
             :offset="page?.offset ?? 0"
             :random="randomMode"
-            @preview="previewIndex = $event"
+            @preview="previewPosition = $event"
           />
           <PictureViewer
-            v-if="previewIndex !== null && page && submittedQuery"
+            v-if="previewPosition !== null && page && submittedQuery"
             :initial-page="page"
-            :start-index="previewIndex"
+            :start-position="previewPosition"
             :query="submittedQuery"
             @close="closePreview"
           />

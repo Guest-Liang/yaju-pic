@@ -57,13 +57,13 @@ export interface PicturePage {
 
 export interface UploadItemResult {
   fileName: string
-  name?: string
-  r2Key?: string
-  url?: string
-  r2Uploaded?: boolean
-  d1Inserted?: boolean
-  matched?: boolean
-  message?: string
+  name: string | undefined
+  r2Key: string | undefined
+  url: string | undefined
+  r2Uploaded: boolean | undefined
+  d1Inserted: boolean | undefined
+  matched: boolean | undefined
+  message: string | undefined
 }
 
 export interface UploadResponse {
@@ -77,8 +77,8 @@ export interface ObjectCheckResult {
   id: number
   name: string
   url: string
-  r2Key?: string
-  matched: boolean
+  r2Key: string | undefined
+  matched: boolean | null
   message: string
 }
 
@@ -90,6 +90,7 @@ export interface UploadCheckBatch {
   done: boolean
   matched: number
   missing: number
+  failed: number
   missingItems: ObjectCheckResult[]
   errors: ObjectCheckResult[]
 }

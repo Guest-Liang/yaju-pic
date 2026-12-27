@@ -4,10 +4,11 @@ import { MAX_TAG_LENGTH } from "../../shared/query"
 import { queryPictures } from "../lib/api"
 import { formatBytes } from "../lib/format"
 import type { PicturePage, PictureQuery } from "../types"
+import PictureJump from "./PictureJump.vue"
 
 const props = defineProps<{
   initialPage: PicturePage
-  startIndex: number
+  startPosition: number
   query: PictureQuery
 }>()
 const emit = defineEmits<{ close: [character?: string] }>()
@@ -15,9 +16,12 @@ const emit = defineEmits<{ close: [character?: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const image = ref<HTMLImageElement>()
 const page = shallowRef(props.initialPage)
-const index = ref(props.startIndex)
-const picture = computed(() => page.value.items[index.value]!)
+const position = ref(props.startPosition)
+const picture = computed(
+  () => page.value.items[position.value - page.value.offset],
+)
 const characters = computed(() => {
+  if (!picture.value) return []
   // 例如 2026-07-22_星&铃_米游社.png，括号内是作品备注。
   const names = /^\d{4}-\d{2}-\d{2}_(.+)_[^_]+\.[^.]+$/u.exec(
     picture.value.name,
@@ -35,7 +39,6 @@ const characters = computed(() => {
     )
   return [...new Set(tags)]
 })
-const position = computed(() => page.value.offset + index.value)
 const controller = new AbortController()
 const changingPage = ref(false)
 const message = ref("")
@@ -53,14 +56,20 @@ onMounted(() => {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.altKey || event.metaKey) return
+      if (
+        event.altKey ||
+        event.metaKey ||
+        event.target instanceof HTMLInputElement
+      )
+        return
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault()
-        void move(event.key === "ArrowLeft" ? -1 : 1)
+        void goTo(position.value + (event.key === "ArrowLeft" ? -1 : 1))
       }
     },
     { signal: controller.signal },
   )
+  if (!picture.value) void goTo(position.value)
 })
 onBeforeUnmount(() => controller.abort())
 
@@ -69,10 +78,10 @@ function onClose() {
   emit("close", dialog.value?.returnValue)
 }
 
-async function move(step: number) {
-  const target = position.value + step
+async function goTo(target: number) {
   if (changingPage.value || target < 0 || target >= page.value.total) return
   message.value = ""
+  if (target === position.value && picture.value) return
   const offset = Math.floor(target / page.value.limit) * page.value.limit
   if (offset !== page.value.offset) {
     // Keep the grid on its original page so it won't load images behind the viewer.
@@ -95,7 +104,7 @@ async function move(step: number) {
       changingPage.value = false
     }
   }
-  index.value = target - offset
+  position.value = target
   imageState.value = "loading"
   transform(1)
 }
@@ -157,18 +166,17 @@ function endGesture(event: PointerEvent) {
   if (swipe && event.type === "pointerup") {
     const dx = event.clientX - swipe.clientX
     const dy = event.clientY - swipe.clientY
-    if (Math.abs(dx) > Math.max(48, Math.abs(dy))) void move(dx < 0 ? 1 : -1)
+    if (Math.abs(dx) > Math.max(48, Math.abs(dy)))
+      void goTo(position.value + (dx < 0 ? 1 : -1))
     else if (Math.hypot(dx, dy) < 5 && event.target === event.currentTarget)
       dialog.value?.close()
   }
   swipe = undefined
 }
 
-async function copyLink() {
+async function copyLink(url: string) {
   try {
-    await navigator.clipboard.writeText(
-      new URL(picture.value.url, location.href).href,
-    )
+    await navigator.clipboard.writeText(new URL(url, location.href).href)
     message.value = "已复制图片链接"
   } catch {
     message.value = "复制失败，长按或右键「原图」可复制链接"
@@ -184,15 +192,25 @@ async function copyLink() {
     @close="onClose"
   >
     <div class="viewer-header">
-      <span class="viewer-count" aria-live="polite"
+      <PictureJump
+        v-if="!query.random && page.total > 1"
+        class="viewer-count"
+        :current="position + 1"
+        :total="page.total"
+        :disabled="changingPage"
+        @jump="goTo"
+      />
+      <span v-else class="viewer-count" aria-live="polite"
         >{{ position + 1 }} / {{ page.total }}</span
       >
       <div class="viewer-info">
-        <strong :title="picture.name">{{ picture.name }}</strong>
-        <span
-          >{{ picture.width }} × {{ picture.height }} ·
-          {{ formatBytes(picture.size) }}</span
-        >
+        <template v-if="picture">
+          <strong :title="picture.name">{{ picture.name }}</strong>
+          <span
+            >{{ picture.width }} × {{ picture.height }} ·
+            {{ formatBytes(picture.size) }}</span
+          >
+        </template>
       </div>
       <button
         type="button"
@@ -222,7 +240,15 @@ async function copyLink() {
         </button>
       </div>
     </div>
+    <div v-if="!picture" class="viewer-stage" role="status">
+      <div v-if="message" class="viewer-error">
+        <p>{{ message }}</p>
+        <button type="button" @click="goTo(position)">重试</button>
+      </div>
+      <span v-else>正在读取第 {{ position + 1 }} 张…</span>
+    </div>
     <div
+      v-else
       class="viewer-stage"
       @pointerdown="startGesture"
       @pointermove="updateGesture"
@@ -257,12 +283,12 @@ async function copyLink() {
         "
       />
     </div>
-    <div class="viewer-controls">
+    <div v-if="picture" class="viewer-controls">
       <button
         type="button"
         aria-label="上一张"
         :disabled="position === 0 || changingPage"
-        @click="move(-1)"
+        @click="goTo(position - 1)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m15 5-7 7 7 7" />
@@ -287,13 +313,13 @@ async function copyLink() {
       >
         +
       </button>
-      <button type="button" @click="copyLink">复制链接</button>
+      <button type="button" @click="copyLink(picture.url)">复制链接</button>
       <a :href="picture.url" target="_blank" rel="noreferrer">原图 ↗</a>
       <button
         type="button"
         aria-label="下一张"
         :disabled="position + 1 >= page.total || changingPage"
-        @click="move(1)"
+        @click="goTo(position + 1)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m9 5 7 7-7 7" />
@@ -301,7 +327,7 @@ async function copyLink() {
       </button>
     </div>
     <p
-      v-if="message || changingPage || imageState === 'loading'"
+      v-if="picture && (message || changingPage || imageState === 'loading')"
       class="viewer-status"
       role="status"
     >

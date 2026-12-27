@@ -12,7 +12,7 @@ const props = defineProps<{
   offset: number
   random: boolean
 }>()
-defineEmits<{ preview: [index: number] }>()
+defineEmits<{ preview: [position: number] }>()
 const grid = ref<HTMLOListElement | null>(null)
 const failed = reactive(new Set<number>())
 const retries = reactive(new Map<number, number>())
@@ -76,7 +76,7 @@ onBeforeUnmount(() => observer?.disconnect())
             type="button"
             :aria-label="`预览大图：${picture.name}`"
             aria-haspopup="dialog"
-            @click="$emit('preview', index)"
+            @click="$emit('preview', offset + index)"
           >
             <img
               :key="`${picture.id}-${retries.get(picture.id) ?? 0}`"

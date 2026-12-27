@@ -1,93 +1,53 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+import { beijingDate } from "../../shared/query"
 
-const props = defineProps<{
-  label: string
-}>()
-
+const props = defineProps<{ label: string }>()
 const model = defineModel<string>({ default: "" })
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
-const today = startOfDay(new Date())
-const initialView = parseIsoDate(model.value) ?? today
-const viewYear = ref(initialView.getFullYear())
-const viewMonth = ref(initialView.getMonth())
-
+const today = ref(beijingDate())
+const view = ref(new Date(model.value || today.value))
+const viewYear = computed(() => view.value.getUTCFullYear())
+const viewMonth = computed(() => view.value.getUTCMonth())
 const weekDays = ["日", "一", "二", "三", "四", "五", "六"]
 
-const monthLabel = computed(
-  () => `${viewYear.value} 年 ${viewMonth.value + 1} 月`,
-)
-
 const displayValue = computed(() => {
-  const selected = parseIsoDate(model.value)
-  return selected
-    ? `${selected.getFullYear()} 年 ${selected.getMonth() + 1} 月 ${selected.getDate()} 日`
-    : "选择日期"
+  if (!model.value) return "选择日期"
+  const [year, month, day] = model.value.split("-").map(Number)
+  return `${year} 年 ${month} 月 ${day} 日`
 })
 
-const calendarDays = computed<(number | null)[]>(() => {
-  const leading = new Date(viewYear.value, viewMonth.value, 1).getDay()
-  const count = new Date(viewYear.value, viewMonth.value + 1, 0).getDate()
-  const result: (number | null)[] = Array.from({ length: leading }, () => null)
-  for (let day = 1; day <= count; day += 1) {
-    result.push(day)
-  }
-  return result
-})
-
-watch(open, (isOpen) => {
-  if (!isOpen) {
-    return
-  }
-  const selected = parseIsoDate(model.value) ?? today
-  viewYear.value = selected.getFullYear()
-  viewMonth.value = selected.getMonth()
+const calendarDays = computed(() => {
+  // 按日历日期做运算，不随浏览器时区或夏令时偏移。
+  const year = viewYear.value
+  const month = viewMonth.value
+  const leading = new Date(Date.UTC(year, month, 1)).getUTCDay()
+  const count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const prefix = view.value.toISOString().slice(0, 7)
+  return Array.from({ length: leading + count }, (_, index) => {
+    const day = index - leading + 1
+    return day < 1
+      ? null
+      : { day, date: `${prefix}-${String(day).padStart(2, "0")}` }
+  })
 })
 
 function toggle(): void {
   open.value = !open.value
+  if (open.value) {
+    today.value = beijingDate()
+    view.value = new Date(model.value || today.value)
+  }
 }
 
-function previousMonth(): void {
-  const target = new Date(viewYear.value, viewMonth.value - 1, 1)
-  viewYear.value = target.getFullYear()
-  viewMonth.value = target.getMonth()
+function moveMonth(step: number): void {
+  view.value = new Date(Date.UTC(viewYear.value, viewMonth.value + step, 1))
 }
 
-function nextMonth(): void {
-  const target = new Date(viewYear.value, viewMonth.value + 1, 1)
-  viewYear.value = target.getFullYear()
-  viewMonth.value = target.getMonth()
-}
-
-function selectDay(day: number): void {
-  model.value = toIsoDate(new Date(viewYear.value, viewMonth.value, day))
+function selectDate(date: string): void {
+  model.value = date
   open.value = false
-}
-
-function selectToday(): void {
-  model.value = toIsoDate(today)
-  open.value = false
-}
-
-function clear(): void {
-  model.value = ""
-  open.value = false
-}
-
-function isSelected(day: number): boolean {
-  return (
-    model.value === toIsoDate(new Date(viewYear.value, viewMonth.value, day))
-  )
-}
-
-function isToday(day: number): boolean {
-  return (
-    viewYear.value === today.getFullYear() &&
-    viewMonth.value === today.getMonth() &&
-    day === today.getDate()
-  )
 }
 
 function onDocumentPointerDown(event: PointerEvent): void {
@@ -98,33 +58,6 @@ function onDocumentPointerDown(event: PointerEvent): void {
   ) {
     open.value = false
   }
-}
-
-function parseIsoDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) {
-    return null
-  }
-  const year = Number(match[1])
-  const month = Number(match[2]) - 1
-  const day = Number(match[3])
-  const result = new Date(year, month, day)
-  return result.getFullYear() === year &&
-    result.getMonth() === month &&
-    result.getDate() === day
-    ? result
-    : null
-}
-
-function toIsoDate(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
 onMounted(() => {
@@ -167,16 +100,16 @@ onBeforeUnmount(() => {
             type="button"
             class="calendar-arrow"
             aria-label="上个月"
-            @click="previousMonth"
+            @click="moveMonth(-1)"
           >
             ‹
           </button>
-          <strong>{{ monthLabel }}</strong>
+          <strong>{{ viewYear }} 年 {{ viewMonth + 1 }} 月</strong>
           <button
             type="button"
             class="calendar-arrow"
             aria-label="下个月"
-            @click="nextMonth"
+            @click="moveMonth(1)"
           >
             ›
           </button>
@@ -190,29 +123,32 @@ onBeforeUnmount(() => {
 
         <div class="calendar-grid">
           <template
-            v-for="(day, index) in calendarDays"
-            :key="`${day}-${index}`"
+            v-for="(cell, index) in calendarDays"
+            :key="cell?.date ?? index"
           >
-            <span v-if="day === null" class="calendar-blank"></span>
+            <span v-if="cell === null" class="calendar-blank"></span>
             <button
               v-else
               type="button"
               :class="{
-                selected: isSelected(day),
-                today: isToday(day),
+                selected: model === cell.date,
+                today: today === cell.date,
               }"
-              :aria-label="`${viewYear}年${viewMonth + 1}月${day}日`"
-              :aria-pressed="isSelected(day)"
-              @click="selectDay(day)"
+              :aria-label="`${viewYear}年${viewMonth + 1}月${cell.day}日`"
+              :aria-pressed="model === cell.date"
+              :aria-current="today === cell.date ? 'date' : undefined"
+              @click="selectDate(cell.date)"
             >
-              {{ day }}
+              {{ cell.day }}
             </button>
           </template>
         </div>
 
         <div class="calendar-actions">
-          <button type="button" @click="selectToday">今天</button>
-          <button type="button" :disabled="!model" @click="clear">清空</button>
+          <button type="button" @click="selectDate(beijingDate())">今天</button>
+          <button type="button" :disabled="!model" @click="selectDate('')">
+            清空
+          </button>
         </div>
       </div>
     </Transition>
